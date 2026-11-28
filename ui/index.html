@@ -4096,8 +4096,13 @@
       if (xrayF) {
         if (newMode === 'XRAY_MIRROR') {
           xrayF.classList.remove('hidden');
+          xrayF.onload = () => {
+            if (typeof syncAllXraySettingsToIframe === 'function') syncAllXraySettingsToIframe();
+          };
           if (!xrayF.src || xrayF.src === 'about:blank' || !xrayF.src.includes('xray.html')) {
             xrayF.src = '/xray.html?embed=1&autostart=1&v=' + Date.now();
+          } else if (typeof syncAllXraySettingsToIframe === 'function') {
+            syncAllXraySettingsToIframe();
           }
         } else {
           xrayF.classList.add('hidden');
@@ -6862,7 +6867,7 @@
     let xraySettings = {
       skull: true,
       brain: true,
-      muscles: false,
+      muscles: true,
       eyes: true,
       hands: true,
       labels: true,
@@ -7178,6 +7183,65 @@
         f.contentWindow.postMessage(msg, '*');
       }
     }
+
+    function syncAllXraySettingsToIframe() {
+      const checked = (id, fallback) => {
+        const el = document.getElementById(id);
+        return el ? !!el.checked : fallback;
+      };
+      const num = (id, fallback) => {
+        const el = document.getElementById(id);
+        return el ? parseFloat(el.value) : fallback;
+      };
+      const str = (id, fallback) => {
+        const el = document.getElementById(id);
+        return el ? el.value : fallback;
+      };
+
+      const state = {
+        skull: checked('xrayLayer_skull', true),
+        brain: checked('xrayLayer_brain', true),
+        muscles: checked('xrayLayer_muscles', true),
+        eyes: checked('xrayLayer_eyes', true),
+        hands: checked('xrayLayer_hands', true),
+        labels: checked('xrayLayer_labels', true),
+        style: xraySettings.style || 'xray',
+        reveal: str('xrayRevealMode', 'whole'),
+        cut: num('xrayCutSlider', 50) / 100.0,
+        real: (100 - num('xrayRealFaceSlider', 85)) / 100.0,
+        bright: num('xrayBrightSlider', 115) / 100.0,
+        fs: num('xraySkullScaleSlider', 125) / 100.0,
+        fy: num('xraySkullShiftYSlider', -2) / 10.0,
+        jawSens: num('xrayJawSensSlider', 100) / 100.0,
+        handScale: num('xrayHandScaleSlider', 100) / 100.0,
+        handShiftX: num('xrayHandShiftXSlider', 0)
+      };
+
+      Object.assign(xraySettings, {
+        skull: state.skull,
+        brain: state.brain,
+        muscles: state.muscles,
+        eyes: state.eyes,
+        hands: state.hands,
+        labels: state.labels,
+        reveal: state.reveal,
+        cut: state.cut,
+        bright: state.bright
+      });
+
+      const cutBox = document.getElementById('xrayCutContainer');
+      const cutLbl = document.getElementById('xrayCutLabel');
+      if (cutBox) cutBox.classList.toggle('hidden', state.reveal === 'whole');
+      if (cutLbl) cutLbl.innerText = state.reveal === 'lens' ? 'LENS RADIUS:' : 'CROSS-SECTION DEPTH:';
+
+      postToXray({ type: 'SYNC_STATE', state });
+    }
+
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'XRAY_READY') {
+        syncAllXraySettingsToIframe();
+      }
+    });
 
     function startEmbeddedXrayCamera() {
       postToXray({ type: 'START_CAMERA' });

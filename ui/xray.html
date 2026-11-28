@@ -1010,6 +1010,9 @@ function demoLoop() {
 async function boot() {
   THREE = await import(DEMO && new URLSearchParams(location.search).get("three") || THREE_URL);
   initMath(); initHandMath(); buildScene();
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: "XRAY_READY" }, "*");
+  }
 }
 
 $("start").onclick = async () => {
@@ -1121,7 +1124,15 @@ if (urlParams.get("autostart") === "1" || urlParams.has("auto")) {
 window.addEventListener("message", (e) => {
   if (!e.data || typeof e.data !== "object") return;
   const d = e.data;
-  if (d.type === "SET_LAYER" && d.layer) {
+  if (d.type === "SYNC_STATE" && d.state && typeof d.state === "object") {
+    for (const k of Object.keys(d.state)) {
+      if (k in S) S[k] = d.state[k];
+    }
+    if ("fs" in d.state) S.fs_custom = true;
+    save(); syncUI();
+    if (typeof applyStyle === "function") applyStyle();
+    if (typeof applyLayers === "function") applyLayers();
+  } else if (d.type === "SET_LAYER" && d.layer) {
     if (d.layer in S) {
       S[d.layer] = !!d.value;
       save(); syncUI();
